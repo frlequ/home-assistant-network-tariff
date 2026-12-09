@@ -78,6 +78,7 @@ class ElektroNetworkTariffSensor(SensorEntity):
 
         await super().async_added_to_hass()
 
+        # Refresh tariff data at the beginning of every hour.
         self.async_on_remove(
             async_track_time_change(
                 self.hass,
@@ -87,22 +88,32 @@ class ElektroNetworkTariffSensor(SensorEntity):
             )
         )
 
+        # Retry periodically only when the API is unavailable.
         self.async_on_remove(
             async_track_time_interval(
                 self.hass,
-                self._handle_update,
+                self._handle_retry,
                 timedelta(minutes=URO_UPDATE_INTERVAL),
             )
         )
 
+        # Retrieve initial tariff data at startup.
         await self.async_update()
         self.async_write_ha_state()
 
     async def _handle_update(self, now):
-        """Handle scheduled updates."""
+        """Handle scheduled hourly updates."""
 
         await self.async_update()
         self.async_write_ha_state()
+
+    async def _handle_retry(self, now):
+        """Retry the URO API only when unavailable."""
+
+        if self._api_available is not False:
+            return
+
+        await self._handle_update(now)
 
     async def async_update(self):
         """Retrieve tariff data with local fallback."""
@@ -114,8 +125,12 @@ class ElektroNetworkTariffSensor(SensorEntity):
             # Always calculate the local schedule.
             local_data = calculate_tariff(now)
 
-            current_tariff = local_data["current_tariff"]
+            local_tariff = local_data["current_tariff"]
+            current_tariff = local_tariff
             next_tariff = local_data["next_tariff_block"]
+
+            api_tariff = None
+            tariff_match = None
 
             attributes = {
                 "state_class": "measurement",
@@ -154,7 +169,20 @@ class ElektroNetworkTariffSensor(SensorEntity):
                         "API returned an invalid current period"
                     )
 
-                current_tariff = api_data["current_tariff"]
+                api_tariff = api_data["current_tariff"]
+                tariff_match = api_tariff == local_tariff
+
+                # Report differences without overriding official data.
+                if not tariff_match:
+                    _LOGGER.warning(
+                        "Tariff mismatch: URO API=%s, local=%s. "
+                        "Using official URO API data.",
+                        api_tariff,
+                        local_tariff,
+                    )
+
+                # Official API data takes precedence.
+                current_tariff = api_tariff
 
                 # Preserve the existing meaning:
                 # next_tariff_block = tariff of the next hour.
@@ -203,6 +231,9 @@ class ElektroNetworkTariffSensor(SensorEntity):
             attributes.update({
                 "source": self._source,
                 "api_available": self._api_available,
+                "api_tariff": api_tariff,
+                "local_tariff": local_tariff,
+                "tariff_match": tariff_match,
                 "last_api_success": (
                     self._last_api_success.isoformat()
                     if self._last_api_success
@@ -210,5 +241,6 @@ class ElektroNetworkTariffSensor(SensorEntity):
                 ),
             })
 
+            # Publish only the final tariff value.
             self._state = current_tariff
             self._attributes = attributes
