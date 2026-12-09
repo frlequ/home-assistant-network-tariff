@@ -10,7 +10,7 @@ If the API is unavailable or returns invalid data, the integration automatically
 - Uses the official Energy Agency API as the primary data source.
 - Automatically falls back to local tariff calculation when the API is unavailable.
 - Automatically switches back to the official API when connectivity is restored.
-- Refreshes tariff data every five minutes and at the beginning of each hour.
+- Refreshes tariff data at the beginning of each hour and retries every five minutes when the API is unavailable.
 - Automatically identifies weekends and Slovenian public holidays.
 - Supports high and low tariff seasons.
 - Automatically switches the local tariff schedule to the new 2027 time blocks on 1 January 2027.
