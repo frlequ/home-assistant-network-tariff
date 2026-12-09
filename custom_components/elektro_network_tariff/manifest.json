@@ -5,7 +5,7 @@
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/frlequ/home-assistant-network-tariff",
-  "iot_class": "calculated",
+  "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/frlequ/home-assistant-network-tariff/issues",
   "requirements": [],
   "version": "0.2.0"
